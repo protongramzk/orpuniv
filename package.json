@@ -1,0 +1,10 @@
+{
+  "name": "orpuniv",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "hono": "^4.9.7",
+    "@supabase/supabase-js": "^2.57.0"
+  }
+}
