@@ -12,7 +12,12 @@ app.post('/register', async (c) => {
   try {
     const body = await c.req.json()
 
-    const { email, password, username, full_name } = body
+    const {
+      email,
+      password,
+      username,
+      full_name
+    } = body
 
     if (!email || !password || !username) {
       return c.json({
@@ -21,11 +26,41 @@ app.post('/register', async (c) => {
       }, 400)
     }
 
-    const { data, error } = await supabase.auth.admin.createUser({
-      email,
-      password,
-      email_confirm: true
-    })
+    // Check username before creating Auth user
+    const { data: existingUsername, error: usernameError } =
+      await supabase
+        .from('profiles')
+        .select('id')
+        .eq('username', username)
+        .maybeSingle()
+
+    if (usernameError) {
+      return c.json({
+        ok: false,
+        error: usernameError.message
+      }, 500)
+    }
+
+    if (existingUsername) {
+      return c.json({
+        ok: false,
+        error: 'Username already taken'
+      }, 409)
+    }
+
+    // Create Auth user.
+    // Trigger will automatically create profiles row.
+    const { data, error } =
+      await supabase.auth.admin.createUser({
+        email,
+        password,
+        email_confirm: true,
+
+        user_metadata: {
+          username,
+          full_name: full_name ?? null
+        }
+      })
 
     if (error) {
       return c.json({
@@ -34,43 +69,23 @@ app.post('/register', async (c) => {
       }, 400)
     }
 
-    const userId = data.user.id
-
-    const { data: profile, error: profileError } = await supabase
-      .from('profiles')
-      .insert({
-        id: userId,
-        username,
-        full_name: full_name ?? null
-      })
-      .select()
-      .single()
-
-    if (profileError) {
-      // Hapus user Auth kalau pembuatan profile gagal
-      await supabase.auth.admin.deleteUser(userId)
-
-      return c.json({
-        ok: false,
-        error: profileError.message
-      }, 500)
-    }
-
     return c.json({
       ok: true,
+      message: 'Registration successful',
       user: {
-        id: userId,
-        email: data.user.email
-      },
-      profile
+        id: data.user.id,
+        email: data.user.email,
+        username
+      }
     }, 201)
 
   } catch (error) {
+    console.error(error)
+
     return c.json({
       ok: false,
       error: 'Invalid request body'
     }, 400)
   }
 })
-
 export default app
